@@ -268,7 +268,7 @@ def target_path(url: str, out: Path, structure: bool, name: str) -> Path:
     return out / name
 
 
-def download(url: str, args, polite: Polite, man: Manifest, log) -> str:
+def download(url: str, args, polite: Polite, man: Manifest, log, out: Path) -> str:
     if STOP.is_set():
         return "stopped"
     prev = man.by_url.get(url)
@@ -284,7 +284,7 @@ def download(url: str, args, polite: Polite, man: Manifest, log) -> str:
                 name, size = _filename(url, h), int(h.headers.get("Content-Length") or 0)
         except Exception:
             name, size = _filename(url, None), 0
-        dest = target_path(url, Path(args.out), args.keep_structure, name)
+        dest = target_path(url, out, args.keep_structure, name)
         with man.lock:   # two URLs with the same file name must not write to the same path
             owner = man.owner.get(str(dest))
             if owner not in (None, url):
@@ -342,7 +342,7 @@ def _sha(p: Path) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("urls", nargs="*", help="start pages (or direct file links)")
-    ap.add_argument("--urls-file", help="text file with one URL per line")
+    ap.add_argument("--urls-file", help="text file: one URL per line, optionally followed by a subfolder name")
     ap.add_argument("--ext", nargs="*", default=[], help="file types to download, e.g. pdf zip mp3")
     ap.add_argument("--match", help="only download URLs matching this regex, e.g. '_(qp|ms)_'")
     ap.add_argument("--depth", type=int, default=1, help="how many links deep to follow (default 1)")
@@ -359,11 +359,18 @@ def main(argv=None) -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
-    starts = list(args.urls)
+    # each start page can name its own subfolder: "URL  folder" in --urls-file
+    jobs: dict[str, list[str]] = {"": list(args.urls)}
     if args.urls_file:
-        starts += [l.strip() for l in Path(args.urls_file).read_text().splitlines()
-                   if l.strip() and not l.lstrip().startswith("#")]
-    if not starts:
+        for line in Path(args.urls_file).read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            url, _, sub = line.partition(" ")
+            sub = re.sub(r'[<>:"/\\|?*]', "_", sub.strip())
+            jobs.setdefault(sub, []).append(url.strip())
+    jobs = {k: v for k, v in jobs.items() if v}
+    if not jobs:
         ap.error("give at least one URL or --urls-file")
     if not args.ext and not args.match:
         ap.error("say what to download with --ext (e.g. --ext pdf) and/or --match REGEX")
@@ -375,34 +382,45 @@ def main(argv=None) -> int:
     polite = Polite(args.delay)
 
     t0 = time.time()
+    total: Counter = Counter()
+    for sub, starts in jobs.items():
+        if STOP.is_set():
+            break
+        out = Path(args.out) / sub if sub else Path(args.out)
+        if sub:
+            log(f"\n== {sub}")
+        total += run_job(starts, out, args, polite, log)
+    if not args.dry_run:
+        print(f"\nall done in {time.time() - t0:.0f}s: "
+              + ", ".join(f"{k} {v}" for k, v in total.most_common()) + f"  -> {Path(args.out).resolve()}")
+        if total["failed"]:
+            print("failed files are listed in manifest.jsonl; run the same command again to retry them")
+    return 1 if total["failed"] else 0
+
+
+def run_job(starts: list[str], out: Path, args, polite: Polite, log) -> Counter:
     files, ext_seen = crawl(starts, args, polite, log)
     log(f"found {len(files)} file(s) to download")
     if ext_seen and not files:
         log("file types linked on the pages: " + ", ".join(f".{e} ({n})" for e, n in ext_seen.most_common(10)))
-    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    results: Counter = Counter()
     if args.dry_run:
         (out / "planned.txt").write_text("\n".join(files) + "\n")
         for f in files[:50]:
             print(" ", f)
         if len(files) > 50:
             print(f"  ... and {len(files) - 50} more (full list in {out/'planned.txt'})")
-        return 0
-
+        return results
     man = Manifest(out / "manifest.jsonl")
-    results: Counter = Counter()
     with cf.ThreadPoolExecutor(args.workers) as pool:
-        futs = [pool.submit(download, u, args, polite, man, log) for u in files]
+        futs = [pool.submit(download, u, args, polite, man, log, out) for u in files]
         for i, fut in enumerate(cf.as_completed(futs), 1):
             results[fut.result()] += 1
             if not args.quiet and i % 25 == 0:
                 print(f"  progress {i}/{len(files)}", flush=True)
-    took = time.time() - t0
-    print(f"done in {took:.0f}s: " + ", ".join(f"{k} {v}" for k, v in results.most_common())
-          + f"  -> {out.resolve()}")
-    if results["failed"]:
-        print("failed files are listed in manifest.jsonl; run the same command again to retry them")
-    return 1 if results["failed"] else 0
+    log("  " + ", ".join(f"{k} {v}" for k, v in results.most_common()))
+    return results
 
 
 if __name__ == "__main__":

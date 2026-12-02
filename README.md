@@ -37,6 +37,13 @@ Put one URL per line in a text file. Lines starting with `#` are ignored.
 python grab.py --urls-file pages.txt --ext pdf --depth 1 --out downloads
 ```
 
+To keep each start page's files apart, add a folder name after the URL. Files from that page then go into `downloads/<folder>/`:
+
+```
+https://example.com/physics/papers/  physics
+https://example.com/chemistry/papers/  chemistry
+```
+
 ## Speed and politeness
 
 - `--workers 4` runs 4 downloads at once (maximum 16).
