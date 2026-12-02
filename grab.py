@@ -234,7 +234,7 @@ class Manifest:
         self.by_hash: dict[str, str] = {}
         self.owner: dict[str, str] = {}     # file path -> URL that owns it
         if path.exists():
-            for line in path.read_text().splitlines():
+            for line in path.read_text(encoding="utf-8").splitlines():
                 try:
                     r = json.loads(line)
                 except ValueError:
@@ -248,7 +248,7 @@ class Manifest:
     def add(self, rec: dict) -> None:
         with self.lock:
             self.by_url[rec["url"]] = rec
-            with self.path.open("a") as f:
+            with self.path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
 
 
@@ -362,7 +362,7 @@ def main(argv=None) -> int:
     # each start page can name its own subfolder: "URL  folder" in --urls-file
     jobs: dict[str, list[str]] = {"": list(args.urls)}
     if args.urls_file:
-        for line in Path(args.urls_file).read_text().splitlines():
+        for line in Path(args.urls_file).read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
@@ -406,7 +406,7 @@ def run_job(starts: list[str], out: Path, args, polite: Polite, log) -> Counter:
     out.mkdir(parents=True, exist_ok=True)
     results: Counter = Counter()
     if args.dry_run:
-        (out / "planned.txt").write_text("\n".join(files) + "\n")
+        (out / "planned.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
         for f in files[:50]:
             print(" ", f)
         if len(files) > 50:
