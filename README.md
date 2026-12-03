@@ -1,4 +1,11 @@
-# grab.py
+<p align="center"><img src="docs/card.png" alt="grab" width="100%"></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/dependencies-none-a78bfa" alt="no dependencies">
+  <img src="https://img.shields.io/badge/single%20file-grab.py-101a33" alt="single file">
+  <img src="https://img.shields.io/badge/license-MIT-5eead4" alt="MIT license">
+</p>
 
 A bulk downloader in a single file. You only need Python 3.9+ (no packages to install).
 
@@ -62,3 +69,7 @@ https://example.com/chemistry/papers/  chemistry
 
 - It reads links from plain HTML. If a site builds its links with JavaScript, or puts files behind a login, the preview shows nothing found; that kind of site needs a browser-based tool.
 - Check that you're allowed to download and use what you collect. A site's terms of use apply even when robots.txt permits crawling.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
